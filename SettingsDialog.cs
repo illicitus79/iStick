@@ -18,6 +18,10 @@ internal sealed class SettingsDialog : ContentDialog
     private readonly TextBlock preview = new() { Opacity = 0.7 };
     private readonly ComboBox color = new() { MinWidth = 150, Header = "Default color" };
     private readonly ComboBox shape = new() { MinWidth = 150, Header = "Default shape" };
+    private readonly ToggleSwitch fade = new() { Header = "Fade notes when not hovered", OnContent = "Notes turn see-through until the pointer is over them", OffContent = "Notes stay fully opaque" };
+    private readonly Slider opacity = new() { Header = "Opacity when not hovered", Minimum = AppSettings.MinIdleOpacityPercent, Maximum = AppSettings.MaxIdleOpacityPercent, StepFrequency = 5, TickFrequency = 10, TickPlacement = Microsoft.UI.Xaml.Controls.Primitives.TickPlacement.BottomRight };
+    private readonly TextBlock opacityValue = new() { Opacity = 0.7 };
+    private readonly StackPanel fadePanel = new() { Spacing = 4 };
     private readonly InfoBar error = new() { Severity = InfoBarSeverity.Error, IsOpen = false, IsClosable = false };
     private readonly StackPanel shortcutPanel = new() { Spacing = 8 };
 
@@ -48,6 +52,15 @@ internal sealed class SettingsDialog : ContentDialog
         foreach (var option in NoteShapes.All) shape.Items.Add(option.Label);
         shape.SelectedItem = NoteShapes.Label(settings.DefaultShape);
 
+        fade.IsOn = settings.FadeIdleNotes;
+        opacity.Value = settings.IdleOpacityPercent;
+        opacity.ThumbToolTipValueConverter = new PercentConverter();
+        opacity.ValueChanged += (_, _) => UpdateOpacityLabel();
+        fade.Toggled += (_, _) => UpdateOpacityLabel();
+        fadePanel.Children.Add(opacity);
+        fadePanel.Children.Add(opacityValue);
+        UpdateOpacityLabel();
+
         var modifiers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         foreach (var box in new[] { control, alt, shift, win })
         {
@@ -77,10 +90,24 @@ internal sealed class SettingsDialog : ContentDialog
         content.Children.Add(hotkeyEnabled);
         content.Children.Add(shortcutPanel);
         content.Children.Add(defaults);
+        content.Children.Add(fade);
+        content.Children.Add(fadePanel);
         content.Children.Add(error);
         Content = new ScrollViewer { Content = content, MaxHeight = 560, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         PrimaryButtonClick += OnSave;
+    }
+
+    private void UpdateOpacityLabel()
+    {
+        fadePanel.Visibility = fade.IsOn ? Visibility.Visible : Visibility.Collapsed;
+        opacityValue.Text = $"Idle notes are {opacity.Value:0}% opaque; 100% when you hover over them.";
+    }
+
+    private sealed class PercentConverter : Microsoft.UI.Xaml.Data.IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, string language) => $"{(double)value:0}%";
+        public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotSupportedException();
     }
 
     private HotkeyGesture CurrentGesture()
@@ -111,6 +138,9 @@ internal sealed class SettingsDialog : ContentDialog
         updated.Hotkey = CurrentGesture();
         updated.DefaultColor = color.SelectedItem as string ?? "Yellow";
         updated.DefaultShape = NoteShapes.All.FirstOrDefault(s => s.Label == shape.SelectedItem as string)?.Id ?? NoteShapes.Classic;
+
+        updated.FadeIdleNotes = fade.IsOn;
+        updated.IdleOpacityPercent = (int)Math.Round(opacity.Value);
 
         string? problem = host.ApplySettings(updated, startup.IsOn);
         if (problem is null) return;

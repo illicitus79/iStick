@@ -36,6 +36,15 @@ public sealed class AppSettings
     public HotkeyGesture Hotkey { get; set; } = HotkeyGesture.Default;
     public string DefaultColor { get; set; } = "Yellow";
     public string DefaultShape { get; set; } = "Classic";
+    public bool FadeIdleNotes { get; set; }
+    public int IdleOpacityPercent { get; set; } = DefaultIdleOpacityPercent;
+
+    public const int MinIdleOpacityPercent = 20, MaxIdleOpacityPercent = 90, DefaultIdleOpacityPercent = 50;
+
+    /// <summary>The opacity (0-255) a note window should have when the pointer is not over it.</summary>
+    public byte IdleAlpha => FadeIdleNotes
+        ? (byte)Math.Round(Math.Clamp(IdleOpacityPercent, MinIdleOpacityPercent, MaxIdleOpacityPercent) * 255 / 100.0)
+        : (byte)255;
 
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 
@@ -47,6 +56,9 @@ public sealed class AppSettings
         settings.HotkeyEnabled = ReadBool(store, nameof(HotkeyEnabled), settings.HotkeyEnabled);
         settings.DefaultColor = store.GetSetting(nameof(DefaultColor)) ?? settings.DefaultColor;
         settings.DefaultShape = store.GetSetting(nameof(DefaultShape)) ?? settings.DefaultShape;
+        settings.FadeIdleNotes = ReadBool(store, nameof(FadeIdleNotes), settings.FadeIdleNotes);
+        if (int.TryParse(store.GetSetting(nameof(IdleOpacityPercent)), out int percent))
+            settings.IdleOpacityPercent = Math.Clamp(percent, MinIdleOpacityPercent, MaxIdleOpacityPercent);
         if (uint.TryParse(store.GetSetting("HotkeyModifiers"), out uint modifiers) &&
             uint.TryParse(store.GetSetting("HotkeyKey"), out uint key) &&
             new HotkeyGesture(modifiers, key) is { HasModifier: true } gesture &&
@@ -62,6 +74,8 @@ public sealed class AppSettings
         store.SetSetting(nameof(HotkeyEnabled), HotkeyEnabled.ToString());
         store.SetSetting(nameof(DefaultColor), DefaultColor);
         store.SetSetting(nameof(DefaultShape), DefaultShape);
+        store.SetSetting(nameof(FadeIdleNotes), FadeIdleNotes.ToString());
+        store.SetSetting(nameof(IdleOpacityPercent), IdleOpacityPercent.ToString());
         store.SetSetting("HotkeyModifiers", Hotkey.Modifiers.ToString());
         store.SetSetting("HotkeyKey", Hotkey.Key.ToString());
     }

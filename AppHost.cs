@@ -320,6 +320,7 @@ internal sealed class AppHost
         }
 
         Settings = updated;
+        foreach (var window in windows.Values) window.ApplyTransparency();
         UpdatePowerMode();
         return null;
     }

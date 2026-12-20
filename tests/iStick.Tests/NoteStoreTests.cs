@@ -141,6 +141,29 @@ public sealed class NoteStoreTests : IDisposable
         Assert.Equal(HotkeyGesture.Default, AppSettings.Load(store).Hotkey);
     }
 
+    [Fact]
+    public void IdleOpacitySettingRoundTripsAndIsClamped()
+    {
+        var store = new NoteStore(DatabasePath);
+        var defaults = AppSettings.Load(store);
+        Assert.False(defaults.FadeIdleNotes);
+        Assert.Equal(255, defaults.IdleAlpha);
+
+        defaults.FadeIdleNotes = true;
+        defaults.IdleOpacityPercent = 40;
+        defaults.Save(store);
+        var loaded = AppSettings.Load(store);
+        Assert.True(loaded.FadeIdleNotes);
+        Assert.Equal(40, loaded.IdleOpacityPercent);
+        Assert.Equal(102, loaded.IdleAlpha);
+
+        // Out-of-range values must never make a note invisible.
+        store.SetSetting("IdleOpacityPercent", "0");
+        Assert.Equal(AppSettings.MinIdleOpacityPercent, AppSettings.Load(store).IdleOpacityPercent);
+        store.SetSetting("IdleOpacityPercent", "500");
+        Assert.Equal(AppSettings.MaxIdleOpacityPercent, AppSettings.Load(store).IdleOpacityPercent);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

@@ -51,6 +51,8 @@ internal sealed class NoteWindow : Window
     private bool skipClosingSave;
     private bool pointerInside;
     private bool windowActive;
+    private bool styleFlyoutOpen;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer hoverTimer;
 
     public NoteWindow(AppHost host, NoteStore store, Note note, int cascade = 0)
     {
@@ -75,6 +77,9 @@ internal sealed class NoteWindow : Window
         saveTimer.Interval = TimeSpan.FromMilliseconds(500);
         saveTimer.IsRepeating = false;
         saveTimer.Tick += (_, _) => SaveNow();
+        hoverTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        hoverTimer.Interval = TimeSpan.FromMilliseconds(80);
+        hoverTimer.Tick += (_, _) => UpdateHover();
 
         ConfigureResources();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -120,6 +125,7 @@ internal sealed class NoteWindow : Window
         UpdateChrome();
         if (AppWindow.Presenter is OverlappedPresenter windowPresenter)
             windowPresenter.IsAlwaysOnTop = note.IsPinned;
+        ApplyTransparency();
     }
 
     public bool IsWindowVisible => AppWindow.IsVisible;
@@ -131,9 +137,60 @@ internal sealed class NoteWindow : Window
         AppWindow.Show();
         Activate();
         NativeMethods.SetForegroundWindow(hwnd);
+        ApplyTransparency();
     }
 
-    public void HideWindow() => AppWindow.Hide();
+    public void HideWindow()
+    {
+        AppWindow.Hide();
+        ApplyTransparency();
+    }
+
+    /// <summary>
+    /// Applies the "fade notes when not hovered" setting. The pointer is polled rather than tracked with
+    /// XAML events because the title bar is a non-client area that does not raise pointer events.
+    /// </summary>
+    public void ApplyTransparency()
+    {
+        bool fading = host.Settings.IdleAlpha < 255;
+        if (fading && AppWindow.IsVisible)
+        {
+            hoverTimer.Start();
+            UpdateHover();
+            return;
+        }
+        hoverTimer.Stop();
+        SetWindowAlpha(255);
+    }
+
+    private void UpdateHover()
+    {
+        bool over = styleFlyoutOpen;
+        if (!over && NativeMethods.GetCursorPos(out POINT cursor))
+        {
+            IntPtr under = NativeMethods.WindowFromPoint(cursor);
+            over = under != IntPtr.Zero && NativeMethods.GetAncestor(under, NativeMethods.GA_ROOT) == hwnd;
+        }
+        SetWindowAlpha(over ? (byte)255 : host.Settings.IdleAlpha);
+    }
+
+    private byte appliedAlpha = 255;
+
+    private void SetWindowAlpha(byte alpha)
+    {
+        if (alpha == appliedAlpha) return;
+        appliedAlpha = alpha;
+        long style = NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE).ToInt64();
+        if (alpha == 255)
+        {
+            NativeMethods.SetLayeredWindowAttributes(hwnd, 0, 255, NativeMethods.LWA_ALPHA);
+            NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)(style & ~NativeMethods.WS_EX_LAYERED));
+            return;
+        }
+        if ((style & NativeMethods.WS_EX_LAYERED) == 0)
+            NativeMethods.SetWindowLongPtr(hwnd, NativeMethods.GWL_EXSTYLE, (IntPtr)(style | NativeMethods.WS_EX_LAYERED));
+        NativeMethods.SetLayeredWindowAttributes(hwnd, 0, alpha, NativeMethods.LWA_ALPHA);
+    }
 
     private static SolidColorBrush Brush(Color color) => NoteStyles.Brush(color);
 
@@ -207,6 +264,8 @@ internal sealed class NoteWindow : Window
     {
         var panel = new StackPanel { Spacing = 8, MinWidth = 190 };
         var flyout = new Flyout { Content = panel, ShouldConstrainToRootBounds = false };
+        flyout.Opened += (_, _) => { styleFlyoutOpen = true; UpdateHover(); };
+        flyout.Closed += (_, _) => styleFlyoutOpen = false;
         var presenterStyle = new Style(typeof(FlyoutPresenter));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.RequestedThemeProperty, ElementTheme.Light));
         flyout.FlyoutPresenterStyle = presenterStyle;
@@ -641,6 +700,7 @@ internal sealed class NoteWindow : Window
             }
         }
         saveTimer.Stop();
+        hoverTimer.Stop();
         host.NoteWindowClosed(note);
     }
 

@@ -37,6 +37,12 @@ default, starts quietly with `--background`), keep it running in the tray, turn
 efficiency mode on or off, and set the default color and shape for new notes.
 Launching iStick again opens the running instance's manager.
 
+**Transparency.** In Settings, turn on **Fade notes when not hovered** and use
+the slider to choose how opaque idle notes are (20–90%, 50% by default). A
+faded note becomes fully opaque while the pointer is over it, including its
+header, and fades again when the pointer leaves. The setting is off by default
+and applies to all open notes as soon as you save.
+
 ## Development
 
 For isolated testing, set `ISTICK_DATABASE_PATH` to an absolute database file
